@@ -1,14 +1,16 @@
-import json
-
-import joblib
-
+import dill
 import pandas as pd
 
 from fastapi import FastAPI
 from pydantic import BaseModel
 
 app = FastAPI()
-model = joblib.load('model/loan_pipe.pkl')
+
+with open('model/loan_pipe.pkl', 'rb') as file:
+    model_data = dill.load(file)
+
+model = model_data['model']
+metadata = model_data['metadata']
 
 
 class Form(BaseModel):
@@ -38,18 +40,11 @@ def status():
 
 @app.get('/version')
 def version():
-    return model['metadata']
+    return metadata
 
 
 @app.post('/predict', response_model=Prediction)
 def predict(form: Form):
-    df = pd.DataFrame.from_dict([form.dict()])
-    y = model['model'].predict(df)
-
-    return {
-        'Loan_ID': form.Loan_ID,
-        'Result': y[0]
-    }
-
-
-
+    df = pd.DataFrame([form.dict()]).drop('Loan_ID', axis=1)
+    y = model.predict(df)
+    return {'Loan_ID': form.Loan_ID, 'Result': float(y[0])}
